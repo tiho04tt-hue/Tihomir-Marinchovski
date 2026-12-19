@@ -3,6 +3,9 @@ name: Unpack TIHO TV source
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
 
 permissions:
   contents: write
@@ -10,21 +13,50 @@ permissions:
 jobs:
   unpack:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract TIHO TV source
+      - name: Find and extract ZIP
+        shell: bash
         run: |
+          set -euo pipefail
+
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" -print -quit)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: ZIP archive not found"
+            exit 1
+          fi
+
           mkdir -p /tmp/tiho-source
-          unzip -o TIHO_TV_1.6.0_AUTO_ENGINE_SOURCE.zip -d /tmp/tiho-source
-          cp -a /tmp/tiho-source/TIHO_TV/. .
-          rm -f TIHO_TV_1.6.0_AUTO_ENGINE_SOURCE.zip
+          unzip -q "$ZIP_FILE" -d /tmp/tiho-source
+
+          PROJECT_FILE=$(find /tmp/tiho-source -type f \
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: Android Gradle project not found"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+
+          cp -a "$PROJECT_DIR"/. .
+
+          rm -f "$ZIP_FILE"
+
+          echo "TIHO TV source extracted successfully"
 
       - name: Commit extracted source
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Install TIHO TV 1.6.0 source"
-          git push
+          if ! git diff --cached --quiet; then
+            git commit -m "Install TIHO TV 1.6.0 source"
+            git push
+          fi
+
