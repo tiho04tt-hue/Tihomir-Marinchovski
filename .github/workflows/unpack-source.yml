@@ -1,4 +1,5 @@
 
+
 name: Unpack TIHO TV source
 
 on:
@@ -18,7 +19,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find and extract ZIP
+      - name: Extract TIHO TV source
         shell: bash
         run: |
           set -euo pipefail
@@ -26,16 +27,32 @@ jobs:
           ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" -print -quit)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: ZIP archive not found"
+            echo "ERROR: ZIP not found"
             exit 1
           fi
 
-          mkdir -p /tmp/tiho-source
-          unzip -q "$ZIP_FILE" -d /tmp/tiho-source
+          mkdir -p /tmp/tiho-outer /tmp/tiho-source
 
-          PROJECT_FILE=$(find /tmp/tiho-source -type f \
+          unzip -q "$ZIP_FILE" -d /tmp/tiho-outer
+
+          PROJECT_FILE=$(find /tmp/tiho-outer -type f \
             \( -name settings.gradle -o -name settings.gradle.kts \) \
             -print -quit)
+
+          if [ -z "$PROJECT_FILE" ]; then
+            INNER_ZIP=$(find /tmp/tiho-outer -type f -iname "*.zip" -print -quit)
+
+            if [ -z "$INNER_ZIP" ]; then
+              echo "ERROR: Inner source ZIP not found"
+              exit 1
+            fi
+
+            unzip -q "$INNER_ZIP" -d /tmp/tiho-source
+
+            PROJECT_FILE=$(find /tmp/tiho-source -type f \
+              \( -name settings.gradle -o -name settings.gradle.kts \) \
+              -print -quit)
+          fi
 
           if [ -z "$PROJECT_FILE" ]; then
             echo "ERROR: Android Gradle project not found"
@@ -54,9 +71,13 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add -A
+
           if ! git diff --cached --quiet; then
-            git commit -m "Install TIHO TV 1.6.0 source"
+            git commit -m "Install TIHO TV Android source"
             git push
           fi
+
+
 
